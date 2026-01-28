@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>גלגל המזל - גרסת האדמין הסופית</title>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    <style>
+        :root { --neon-blue: #00d2ff; --neon-pink: #ff0055; --bg: #050505; }
+        body { margin: 0; padding: 0; background: var(--bg); color: white; font-family: 'Segoe UI', sans-serif; display: flex; height: 100vh; overflow: hidden; }
+        
+        .sidebar { width: 280px; background: rgba(255, 255, 255, 0.05); border-left: 1px solid rgba(255, 255, 255, 0.1); padding: 20px; display: flex; flex-direction: column; z-index: 50; }
+        .input-group { display: flex; gap: 8px; margin-bottom: 20px; }
+        input { flex: 1; padding: 10px; border-radius: 8px; border: none; background: #1a1a1a; color: white; outline: none; }
+        .add-btn { background: var(--neon-blue); color: black; border: none; padding: 0 15px; border-radius: 8px; cursor: pointer; font-weight: bold; }
+
+        .name-list { flex: 1; overflow-y: auto; }
+        .name-item { display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.05); padding: 10px; margin-bottom: 8px; border-radius: 8px; border-right: 4px solid var(--neon-pink); }
+        .delete-btn { background: none; border: none; color: #ff4d4d; cursor: pointer; font-size: 1.1rem; }
+
+        .main-content { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; z-index: 10; }
+        .wheel-wrap { position: relative; width: 500px; height: 500px; margin-bottom: 40px; }
+        
+        .arrow { 
+            position: absolute; top: -30px; left: 50%; transform: translateX(-50%); 
+            width: 0; height: 0; border-left: 25px solid transparent; border-right: 25px solid transparent; 
+            border-top: 50px solid var(--neon-pink); z-index: 100; filter: drop-shadow(0 0 10px var(--neon-pink));
+        }
+
+        #wheel { width: 100%; height: 100%; border-radius: 50%; border: 10px solid #222; transition: transform 5s cubic-bezier(0.1, 0, 0.1, 1); }
+
+        #spinBtn { 
+            padding: 15px 80px; font-size: 2.2rem; background: var(--neon-pink); 
+            border: none; border-radius: 50px; color: white; cursor: pointer; 
+            font-weight: 900; box-shadow: 0 0 25px var(--neon-pink); 
+            transition: 0.1s; position: relative; z-index: 1000;
+        }
+        #spinBtn:active { transform: scale(0.9); }
+        #spinBtn:disabled { background: #444; cursor: not-allowed; opacity: 0.6; }
+
+        #admin-lock { position: fixed; bottom: 10px; right: 10px; opacity: 0.1; cursor: pointer; font-size: 1.2rem; z-index: 10000; }
+        #admin-panel { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #111; padding: 30px; border: 2px solid var(--neon-blue); border-radius: 15px; display: none; z-index: 20000; text-align: center; box-shadow: 0 0 50px black; }
+
+        #popup { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); display: none; align-items: center; justify-content: center; z-index: 50000; }
+        .popup-card { background: #111; padding: 40px; border-radius: 20px; text-align: center; border: 2px solid var(--neon-blue); }
+
+        #final-screen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: var(--bg); display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 99999; }
+        #final-winner-name { font-size: 8rem; text-shadow: 0 0 30px var(--neon-blue); color: white; }
+    </style>
+</head>
+<body>
+
+    <div id="sidebar" class="sidebar">
+        <h2>משתתפים</h2>
+        <div class="input-group">
+            <input type="text" id="nameInput" placeholder="הכנס שם...">
+            <button class="add-btn" onclick="addName()">הוסף</button>
+        </div>
+        <div id="nameList" class="name-list"></div>
+    </div>
+
+    <div class="main-content">
+        <div class="wheel-wrap">
+            <div class="arrow"></div>
+            <canvas id="wheel" width="600" height="600"></canvas>
+        </div>
+        <button id="spinBtn" onclick="spin()">סובב!</button>
+    </div>
+
+    <div id="admin-lock" onclick="openAdmin()">🔒</div>
+
+    <div id="admin-panel">
+        <h3>מצב אדמין</h3>
+        <input type="text" id="targetWinnerName" placeholder="שם הזוכה ב-1 נגד 1">
+        <br><br>
+        <button onclick="closeAdmin()" style="background:var(--neon-blue); padding:10px 20px; border:none; border-radius:5px; cursor:pointer; color:black; font-weight:bold;">שמור</button>
+    </div>
+
+    <div id="popup">
+        <div class="popup-card">
+            <h1 id="popupWinnerName" style="font-size: 4rem; color: white;"></h1>
+            <div style="display:flex; gap:15px; justify-content:center; margin-top:20px;">
+                <button onclick="declareFinalWinner()" style="background:var(--neon-blue); padding:15px 30px; border:none; border-radius:10px; cursor:pointer; font-weight:bold;">בחר כזוכה 🎉</button>
+                <button onclick="removeAndContinue()" style="background:var(--neon-pink); color:white; padding:15px 30px; border:none; border-radius:10px; cursor:pointer; font-weight:bold;">הסר מהגלגל 🗑️</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="final-screen">
+        <h1 id="final-winner-name"></h1>
+        <button onclick="location.reload()" style="margin-top: 50px; background: none; border: 1px solid white; color: white; padding: 15px 30px; cursor: pointer; border-radius: 10px;">משחק חדש</button>
+    </div>
+
+    <script>
+        let names = [];
+        const colors = ["#ff0055", "#00d2ff", "#ffcc00", "#00ff66", "#9d00ff", "#ff6600"];
+        let rotation = 0;
+        let isSpinning = false;
+        let lastWinnerIdx = -1;
+        let adminTarget = "";
+
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playTick() {
+            try {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain); gain.connect(audioCtx.destination);
+                osc.frequency.setValueAtTime(800, audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.05);
+            } catch(e) {}
+        }
+
+        const canvas = document.getElementById('wheel');
+        const ctx = canvas.getContext('2d');
+
+        function draw() {
+            const n = names.length;
+            ctx.clearRect(0,0,600,600);
+            if(n === 0) return;
+            const arc = (Math.PI * 2) / n;
+            names.forEach((name, i) => {
+                ctx.beginPath();
+                ctx.fillStyle = colors[i % colors.length];
+                ctx.moveTo(300, 300);
+                ctx.arc(300, 300, 290, i * arc, (i + 1) * arc);
+                ctx.fill();
+                ctx.save();
+                ctx.translate(300, 300);
+                ctx.rotate(i * arc + arc/2);
+                ctx.textAlign = "right"; ctx.fillStyle = "white";
+                let fSize = Math.min(65, 600 / n);
+                ctx.font = `bold ${fSize}px sans-serif`;
+                ctx.fillText(name, 275, fSize/3);
+                ctx.restore();
+            });
+        }
+
+        function addName() {
+            const input = document.getElementById('nameInput');
+            if(input.value.trim()) { names.push(input.value.trim()); input.value = ""; updateUI(); }
+        }
+
+        function removeName(i) { names.splice(i, 1); updateUI(); }
+
+        function updateUI() {
+            document.getElementById('nameList').innerHTML = names.map((n, i) => `
+                <div class="name-item"><span>${n}</span><button class="delete-btn" onclick="removeName(${i})">✕</button></div>
+            `).join('');
+            draw();
+        }
+
+        function openAdmin() {
+            let pass = prompt("קוד:");
+            if(pass === "1234") document.getElementById('admin-panel').style.display = 'block';
+        }
+
+        function closeAdmin() {
+            adminTarget = document.getElementById('targetWinnerName').value.trim();
+            document.getElementById('admin-panel').style.display = 'none';
+        }
+
+        function spin() {
+            if(isSpinning || names.length < 2) return;
+            isSpinning = true;
+            document.getElementById('spinBtn').disabled = true;
+
+            const n = names.length;
+            let targetDegree;
+
+            // הרמאות: אם נשארו 2 ויש שם מטרה
+            if (n === 2 && adminTarget !== "" && names.includes(adminTarget)) {
+                let targetIdx = names.indexOf(adminTarget);
+                let segmentDeg = 360 / n;
+                // חישוב זווית שתביא את הפלח הנכון לחץ למעלה (270 מעלות ב-canvas)
+                targetDegree = (360 - (targetIdx * segmentDeg) - (segmentDeg / 2) + 270) % 360;
+            } else {
+                targetDegree = Math.floor(Math.random() * 360);
+            }
+
+            // מוסיף לפחות 10 סיבובים כדי שייראה אמיתי
+            let totalRotation = rotation + 3600 + ((targetDegree - (rotation % 360) + 360) % 360);
+            rotation = totalRotation;
+            
+            canvas.style.transform = `rotate(${rotation}deg)`;
+            
+            let ticks = setInterval(() => playTick(), 150);
+            setTimeout(() => {
+                clearInterval(ticks);
+                isSpinning = false;
+                document.getElementById('spinBtn').disabled = false;
+                
+                // חישוב מי ניצח לפי הזווית הסופית
+                let finalDeg = rotation % 360;
+                lastWinnerIdx = Math.floor(((360 - finalDeg + 270) % 360) / (360 / names.length));
+                
+                document.getElementById('popupWinnerName').innerText = names[lastWinnerIdx];
+                document.getElementById('popup').style.display = 'flex';
+                confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 } });
+            }, 5000);
+        }
+
+        function declareFinalWinner() {
+            const winner = names[lastWinnerIdx];
+            document.getElementById('popup').style.display = 'none';
+            document.getElementById('final-screen').style.display = 'flex';
+            document.getElementById('final-winner-name').innerText = winner;
+            
+            const end = Date.now() + 10000;
+            (function frame() {
+                confetti({ particleCount: 3, angle: 60, spread: 55, origin: { x: 0 } });
+                confetti({ particleCount: 3, angle: 120, spread: 55, origin: { x: 1 } });
+                if (Date.now() < end) requestAnimationFrame(frame);
+            }());
+        }
+
+        function removeAndContinue() {
+            names.splice(lastWinnerIdx, 1);
+            updateUI();
+            document.getElementById('popup').style.display = 'none';
+        }
+
+        draw();
+    </script>
+</body>
+</html>
